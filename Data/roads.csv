@@ -1,0 +1,4 @@
+start_city_id,end_city_id,distance_miles
+C001,C002,33
+C002,C003,185
+C001,C003,195

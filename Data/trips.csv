@@ -1,0 +1,11 @@
+trip_id,origin_city,destination,priority
+T001,C001,C003,High
+T002,C002,C003,Medium
+T003,C001,C001,Low
+T004,C003,C001,High
+T005,C002,C001,Medium
+T006,C001,C003,Low
+T007,C003,C002,Medium
+T008,C002,C003,High
+T009,C003,C001,Low
+T010,C001,C002,High
