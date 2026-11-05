@@ -39,7 +39,7 @@ def convert_cities():
         city["city_id"] = f"C{number:04d}"
     
     #write cleaned info into cities.csv
-    with open(output_file, "W", newline="", encoding = "utf-8") as file:
+    with open(output_file, "w", newline="", encoding = "utf-8") as file:
         fieldnames = [
             "city_id",
             "city_name",

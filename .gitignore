@@ -1,0 +1,14 @@
+# Large original datasets
+Data/TxDOT_roadway_inventory/
+Data/Census_Places/
+Data/*.zip
+
+data/TxDOT_roadway_inventory/
+data/TxDOT_Roadway_Inventory/
+data/Census_places/
+data/Census_Places/
+data/*.zip
+
+# Python cache
+__pycache__/
+*.pyc

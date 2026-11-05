@@ -14,7 +14,7 @@ def load_data(project_folder):
         reader = csv.DictReader(file)
         for city in reader:
             city_id = city["city_id"]
-            city_name = city["name"]
+            city_name = city["city_name"]
             population = int(city["population"])
             city_names[city_id] = city_name
 
