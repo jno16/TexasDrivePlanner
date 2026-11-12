@@ -22,8 +22,8 @@ def main():
     print("Road Connections:",len(roads))
     print("Graph starting cities:",len(graph))
     
-    print("\nRoad Connnnections:")
-    for road in roads:
+    print("\nRoad Connnnections: First Five Only")
+    for road in roads[:5]:  #displays only the first 5 roads
         start_name = city_names[road["start"]]
         end_name = city_names[road["end"]]
         print(f"  {start_name} -> {end_name}"
@@ -53,11 +53,11 @@ def main():
             )
             print(
                 f" Travel to Origin: "
-                f" {trip["deadhead_miles"]:.1f} miles"
+                f" {trip['deadhead_miles']:.1f} miles"
             )
             print(
                 f" Delivery Route: "
-                f" {trip["delivery_miles"]:.1f} miles"
+                f" {trip['delivery_miles']:.1f} miles"
             )
 if __name__ == "__main__":
     main()

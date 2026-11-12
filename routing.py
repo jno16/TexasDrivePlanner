@@ -1,5 +1,4 @@
 import heapq
-from importlib.resources import path
 
 def shortest_path(graph, start, destination):
     #store best known distance
@@ -30,20 +29,20 @@ def shortest_path(graph, start, destination):
                 heapq.heappush(
                     priority_queue, (new_distance, neighbor)
                 )
-        #id never reach destination, return None
-        if destination not in distances:
-            return None, float('inf')
+    #id never reach destination, return None
+    if destination not in distances:
+        return None, float('inf')
 
-        #redoes route by wokring backways
-        path = []
-        current_city = destination
+    #redoes route by wokring backways
+    path = []
+    current_city = destination
 
-        while current_city != start:
-            path.append(current_city)
-            current_city = previous[current_city]
+    while current_city != start:
+        path.append(current_city)
+        current_city = previous[current_city]
 
-        path.append(start)
-        path.reverse()
+    path.append(start)
+    path.reverse()
 
-        return path, distances[destination]
+    return path, distances[destination]
         

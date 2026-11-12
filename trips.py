@@ -20,7 +20,7 @@ def plan_trips(trips, graph, city_names):
         else:
             route_names = [city_names[city_id] for city_id in path]
             route_text = " -> ".join(route_names)
-            distance_text = f"{distance} miles"
+            distance_text = f"{distance:.1f} miles"
 
         #save delivery result
         results.append({

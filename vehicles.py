@@ -21,7 +21,7 @@ def assign_vehicles(trips, graph, vehicles_count=3):
         key=lambda item: priority_order.get(item["priority"], 4)
     )
     #process delivery
-    for trip in trips:
+    for trip in order_trips:
         origin = trip["origin"]
         destination = trip["destination"]
         
