@@ -19,3 +19,13 @@ The solution models Texas as a graph: each city is a node and each road between 
 | trips.py | Finds the route and distance for each planned trip
 | vehicles.py | Assigns trips to the 3 vehicles by priority
 | main.py | Runs the full process and prints the results
+
+[TO COMPLETE: architecture diagram showing these modules and the data flowing between them.]
+
+### 3. System Process Flow
+1.  Prepare the data (run once). Build the city list, attach coordinates, estimate the roads, and export the dataset workbook.
+2.  Load the data. data_loader.py reads cities, roads, and trips.
+3.  Build the graph. graph.py turns the road list into an adjacency list: for every city, a list of neighboring cities and the miles to each.
+4.  Plan each trip. The route-finding module returns the least-distance path and its total miles.
+5.  Assign vehicles. Trips are handled from highest to lowest priority and given to vehicles.
+6.  Report. main.py prints each route, its distance, and each vehicle's assigned trips and total miles.
