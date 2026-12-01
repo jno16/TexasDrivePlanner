@@ -1,7 +1,31 @@
 # Texas Drive Planner Documentation
 Code assisted and written with the help of LLMs, including Claude and ChatGPT
 
-### Project Summary and Solution
+### 1. Project Summary and Solution
 Texas Drive Planner is a proof-of-concept route planner. For Texas cities of 5,000 or more people, it finds the least-distance driving route between any two cities, stores planned delivery trips, and assigns those trips to a fleet of 3 vehicles by priority.
 The solution models Texas as a graph: each city is a node and each road between two cities is an edge weighted by its length in miles. A shortest-path algorithm searches this graph for the least-distance route. Three competing designs were built and compared in the Trade-off Study.
 [TO COMPLETE: one or two sentences on the design that was chosen and the measured results.]
+
+### 2. High Level Architecture 
+convert_cities.py
+Reads the Census population file and writes data/cities.csv (1,224 Texas incorporated places)
+build_coords.py
+Adds latitude and longitude from the Census Gazetteer and keeps cities of 5,000+ (390 cities) in data/city_coords.csv
+build_roads.py
+Estimates the road network from city coordinates and writes data/roads.csv
+export_dataset.py
+Builds the Excel dataset workbook, including its description and validation sheets
+data_loader.py
+Reads the CSV files into Python lists and dictionaries
+graph.py
+Builds the graph (an adjacency list) from the road list
+routing_dijkstra.py
+Route finding with Dijkstra's algorithm and a binary heap (Design A)
+routing_floyd.py
+Route finding with Floyd-Warshall precomputed tables (Design B)
+trips.py
+Finds the route and distance for each planned trip
+vehicles.py
+Assigns trips to the 3 vehicles by priority
+main.py
+Runs the full process and prints the results
