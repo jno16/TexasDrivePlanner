@@ -7,25 +7,15 @@ The solution models Texas as a graph: each city is a node and each road between 
 [TO COMPLETE: one or two sentences on the design that was chosen and the measured results.]
 
 ### 2. High Level Architecture 
-convert_cities.py
-Reads the Census population file and writes data/cities.csv (1,224 Texas incorporated places)
-build_coords.py
-Adds latitude and longitude from the Census Gazetteer and keeps cities of 5,000+ (390 cities) in data/city_coords.csv
-build_roads.py
-Estimates the road network from city coordinates and writes data/roads.csv
-export_dataset.py
-Builds the Excel dataset workbook, including its description and validation sheets
-data_loader.py
-Reads the CSV files into Python lists and dictionaries
-graph.py
-Builds the graph (an adjacency list) from the road list
-routing_dijkstra.py
-Route finding with Dijkstra's algorithm and a binary heap (Design A)
-routing_floyd.py
-Route finding with Floyd-Warshall precomputed tables (Design B)
-trips.py
-Finds the route and distance for each planned trip
-vehicles.py
-Assigns trips to the 3 vehicles by priority
-main.py
-Runs the full process and prints the results
+| Python File | Description |
+| --- | ---|
+| convert_cities.py | Reads the Census population file and writes data/cities.csv (1,224 Texas incorporated places)
+| build_coords.py | Adds latitude and longitude from the Census Gazetteer and keeps cities of 5,000+ (390 cities) in data/city_coords.csv
+| build_roads.py | Estimates the road network from city coordinates and writes data/roads.csv
+| export_dataset.py | Builds the Excel dataset workbook, including its description and validation sheets
+| data_loader.py | Reads the CSV files into Python lists and dictionaries
+| routing_dijkstra.py | Route finding with Dijkstra's algorithm and a binary heap (Design A)
+| routing_floyd.py | Route finding with Floyd-Warshall precomputed tables (Design B)
+| trips.py | Finds the route and distance for each planned trip
+| vehicles.py | Assigns trips to the 3 vehicles by priority
+| main.py | Runs the full process and prints the results
