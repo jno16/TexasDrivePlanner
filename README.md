@@ -16,6 +16,7 @@ The solution models Texas as a graph: each city is a node and each road between 
 | data_loader.py | Reads the CSV files into Python lists and dictionaries
 | routing_dijkstra.py | Route finding with Dijkstra's algorithm and a binary heap (Design A)
 | routing_floyd.py | Route finding with Floyd-Warshall precomputed tables (Design B)
+|routing_bellman.py | Route finding with Bellman-Ford, which repeats rounds over every road until no distance improves (Design C)
 | trips.py | Finds the route and distance for each planned trip
 | vehicles.py | Assigns trips to the 3 vehicles by priority
 | main.py | Runs the full process and prints the results
