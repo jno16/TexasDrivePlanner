@@ -47,9 +47,17 @@ We chose Dijkstras method as our main method as we found it to be the most pract
  - Populations: U.S. Census Bureau population estimates (file sub-est2025_48.csv, column POPESTIMATE2025).
  - Locations: U.S. Census Bureau 2026 Gazetteer Files, Places.
  - Selection rule: incorporated places with a 2025 estimated population of 5,000 or more, which gives 390 of 1,224 Texas places.
+ - The full column dictionary and the method used to estimate roads are in the dataset workbook (TexasDrivePlanner_Dataset.xlsx).
 ##### In-memory data structure
  - Graph: very base level just a map of Stephenville when doing some test seeing what could be done.
  - Priority queue: a binary heap used inside Dijkstra's algorithm to always expand the closest unvisited city next.
  - Floyd-Warshall tables: two square tables (best distance and next stop) with one row and column per city.
  - Bellman-Ford distances: a dictionary holding the best known distance to every city, improved round by round.
+
+### 5. User Instructions
+Requirements: Python 3 (tested on 3.12). The openpyxl package is needed only to build the Excel dataset (py -m pip install openpyxl).
+Run the planner: open a terminal in the project folder and run py main.py.
+Read the output:
+- Delivery Trip Results lists each trip with its priority, route, and distance.
+- Vehicle Assignments lists each vehicle's trips, the empty travel to each trip's origin, and the vehicle's total miles.
 
