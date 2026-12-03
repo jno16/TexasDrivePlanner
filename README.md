@@ -32,19 +32,20 @@ We chose Dijkstras method as our main method as we found it to be the most pract
 6.  Report. main.py prints each route, its distance, and each vehicle's assigned trips and total miles.
 
 ### 4. Data Architecture
-| Cities| city_id, city_name, population, latitude, longitude| 390 
+| Cities | city_id, city_name, population, latitude, longitude| 390 
 | Roads | road_id, start city, end city, distance_miles | see dataset workbook
 | Trips | trip_id, origin city, destination city, priority | 12
 | Vehicles | vehicle_id | 3
-Relationships. 
+
+##### Relationships
  - Every road connections two cities, so a roads start and end are both city_id values from Cities. Roads work in both directions.
  - Every trip has an origin and a destination
  - Vehicles are linked to trips by the assignment step in vehicles.py. Each trip is given to one vehicle
-Sources and selection rule.
+##### Sources and selection rule
  - Populations: U.S. Census Bureau population estimates (file sub-est2025_48.csv, column POPESTIMATE2025).
  - Locations: U.S. Census Bureau 2026 Gazetteer Files, Places.
  - Selection rule: incorporated places with a 2025 estimated population of 5,000 or more, which gives 390 of 1,224 Texas places.
-In-memory data structures.
+##### In-memory data structure
  - Graph: very base level just a map of Stephenville when doing some test seeing what could be done.
  - Priority queue: a binary heap used inside Dijkstra's algorithm to always expand the closest unvisited city next.
  - Floyd-Warshall tables: two square tables (best distance and next stop) with one row and column per city.
