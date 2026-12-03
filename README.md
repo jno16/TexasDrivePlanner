@@ -32,7 +32,7 @@ We chose Dijkstras method as our main method as we found it to be the most pract
 6.  Report. main.py prints each route, its distance, and each vehicle's assigned trips and total miles.
 
 ### 4. Data Architecture
-| Cities | city_id, city_name, population, latitude, longitude| 390 
+| Cities | city_id, city_name, population, latitude, longitude | 390 
 | Roads | road_id, start city, end city, distance_miles | see dataset workbook
 | Trips | trip_id, origin city, destination city, priority | 12
 | Vehicles | vehicle_id | 3
