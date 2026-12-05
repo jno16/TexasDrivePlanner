@@ -93,6 +93,28 @@ Its entry under the vehicle it was assigned to:
 | High priority first | With three trips of different priority, the High trip is assigned first and every trip is assigned exactly once
 | Trip with no route | A trip with no route is skipped and the other trips are still assigned
 | Every planned trip has a route | All 12 planned trips find a route on the real data
-| All designs agree | Dijkstra, Floyd-Warshall, and Bellman-Ford return the same distance for every planned trip  
+| All designs agree | Dijkstra, Floyd-Warshall, and Bellman-Ford return the same distance for every planned trip | 
+
 The tests are in test_planner.py. Run them with py -m unittest test_planner -v; every line should end with ok.
 Result: all 9 tests pass. The run ends with the lines Ran 9 tests and OK.
+
+### 8. Trade-off study summary
+Three designs were compared:
+- Design A: adjacency list with Dijkstra's algorithm and a binary heap.
+- Design B: adjacency tables with Floyd-Warshall (every pair of cities computed once).
+- Design C: adjacency list with Bellman-Ford (checks every road again and again until no distance improves).
+The designs trade setup time against time per route. compare_approaches.py runs each one on the 12 planned trips plus 200 random city pairs (fixed random seed 42) and checks that all three return the same distance.
+
+| --- | Design A: Dijkstra + heap | Design B: Floyd-Warshall | Design C: Bellman-Ford
+| --- | --- | --- | --- |
+| One-time setup | None | Builds two 390 x 390 tables (304,200 entries) | None
+| Cost per route | About (cities + roads) x log(cities) steps | Table lookup plus the length of the route | Up to cities x roads steps; stops early when nothing improves
+| Extra memory | Small | Both tables | Small
+| Best when | Few routes are needed or roads change | Many routes are needed on fixed roads | Roads can have negative weights (not the case here)
+| Code complexity | Medium (needs a heap) | Medium (three nested loops) | Lowest
+| Measured setup | Under 0.001 s | About 2 s | About 0.002 s 
+| Measured time per route | About 0.4 ms | Under 0.01 ms | About 2 ms |
+
+How the timings were measured: 212 routes per design (the 12 planned trips plus 200 random city pairs, random seed 42) on a cloud Linux computer running Python 3.12. Times on another computer will differ, but the order of the designs should not change. All three designs returned the same distance on every one of the 212 routes.
+Recommendation: Design A (Dijkstra with a binary heap). It needs no setup, answers in well under a millisecond, and uses little memory. Bellman-Ford returns the same answers but was about five times slower per route. Floyd-Warshall is the fastest per route, but its two-second setup only pays off after several thousand routes, and this system finds dozens of routes per run. Dijkstra also keeps working when roads change, while Floyd-Warshall must rebuild both tables from scratch.
+When another design would win: if the planner had to answer many thousands of route requests on a road network that never changes, Floyd-Warshall would be the better choice.
