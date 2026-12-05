@@ -21,7 +21,11 @@ We chose Dijkstras method as our main method as we found it to be the most pract
 | trips.py | Finds the route and distance for each planned trip
 | vehicles.py | Assigns trips to the 3 vehicles by priority
 | main.py | Runs the full process and prints the results
-| test_planner.py | Automated tests for the three routing designs, the vehicle assignment, and the real data
+| test_planner.py | Automated tests for the three routing designs, the vehicle assignment, and the real data |
+
+<img width="1344" height="932" alt="image" src="https://github.com/user-attachments/assets/e3119231-05bb-4dbd-9c90-1b4b89ad11c9" />  
+
+Data flows left to right: three scripts build the data files, the planner loads them, finds routes, and assigns vehicles. export_dataset.py reads the same files to build the Excel dataset.
 
 
 ### 3. System Process Flow
