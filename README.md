@@ -118,3 +118,60 @@ The designs trade setup time against time per route. compare_approaches.py runs 
 How the timings were measured: 212 routes per design (the 12 planned trips plus 200 random city pairs, random seed 42) on a cloud Linux computer running Python 3.12. Times on another computer will differ, but the order of the designs should not change. All three designs returned the same distance on every one of the 212 routes.
 Recommendation: Design A (Dijkstra with a binary heap). It needs no setup, answers in well under a millisecond, and uses little memory. Bellman-Ford returns the same answers but was about five times slower per route. Floyd-Warshall is the fastest per route, but its two-second setup only pays off after several thousand routes, and this system finds dozens of routes per run. Dijkstra also keeps working when roads change, while Floyd-Warshall must rebuild both tables from scratch.
 When another design would win: if the planner had to answer many thousands of route requests on a road network that never changes, Floyd-Warshall would be the better choice.
+
+### 9. Known Limitations
+- Road distances are estimated from city coordinates, not taken from real highway data, so routes can differ from GPS directions.
+- Towns under 5,000 people are excluded, which can make some routes longer than a GPS route.
+- Roads in sparse West Texas are the least accurate.
+
+### 10. Appenxdix Program Code
+#### 10.1 Planner files ( run by main.py ) 
+data_loader.py
+import csv
+
+def load_data(project_folder):
+    data_folder = project_folder / "data"
+    cities_file = data_folder / "cities.csv"
+    roads_file = data_folder / "roads.csv"
+
+    city_names = {}
+    qualifying_cities = []
+    roads = []
+    trips = []
+
+    with open(cities_file, mode='r', newline='', encoding='utf-8') as file:
+        reader = csv.DictReader(file)
+        for city in reader:
+            city_id = city["city_id"]
+            city_name = city["city_name"]
+            population = int(city["population"])
+            city_names[city_id] = city_name
+
+            if population >= 5000:
+                qualifying_cities.append({
+                    "city_id": city_id,
+                    "name": city_name,
+                    "population": population
+                })
+    with open(roads_file, mode='r', newline='', encoding='utf-8') as file:
+        reader = csv.DictReader(file)
+
+        for road in reader:
+            roads.append({
+                "start": road["start_city_id"],
+                "end": road["end_city_id"],
+                "distance": float(road["distance_miles"])
+            })
+    trips_file = data_folder / "trips.csv"
+    with open(trips_file, mode='r', newline='', encoding='utf-8') as file:
+        reader = csv.DictReader(file)
+
+        for trip in reader:
+            trips.append({
+                "trip_id": trip["trip_id"],
+                "origin": trip["origin_city"],
+                "destination": trip["destination"],
+                "priority": trip["priority"]
+            })
+    return city_names, qualifying_cities, roads, trips
+    
