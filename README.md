@@ -60,4 +60,39 @@ Run the planner: open a terminal in the project folder and run py main.py.
 Read the output:
 - Delivery Trip Results lists each trip with its priority, route, and distance.
 - Vehicle Assignments lists each vehicle's trips, the empty travel to each trip's origin, and the vehicle's total miles.
+Other commands:
+ - py compare_approaches.py runs and times the three routing designs on the same routes.
+ - py -m unittest test_planner -v runs the automated tests.
+ - py export_dataset.py rebuilds the Excel dataset (needs openpyxl).  
+Plan your own trips: each trip is one row in data/trips.csv with four columns: trip_id, origin_city, destination, and priority (High, Medium, or Low). The origin and destination are city IDs, which you can look up by name in data/cities.csv or on the Cities sheet of the Excel dataset. Save the file and run py main.py again. Every trip is listed in the output under its trip ID, so any trip can be found by searching the output for its ID (for example T001).
 
+### 6. Example use case: trip T001
+Trip T001 is a High priority delivery from Dallas to Austin.
+1.  The planner loads the graph of 390 cities.
+2.  It searches for the least-distance path from Dallas to Austin.
+3.  It returns the route Dallas, Waxahachie, Waco, Temple, Round Rock, Austin, for a total of 200.6 miles.
+4.  Because T001 is High priority, it is assigned to a vehicle before the Medium and Low priority trips.  
+Program output for this trip:
+Trip: T001
+Priority: High
+Route: Dallas -> Waxahachie -> Waco -> Temple -> Round Rock -> Austin
+Distance: 200.6 miles
+Its entry under the vehicle it was assigned to:
+ T001:  200.6 miles  (Priority: High)
+ Travel to Origin:  0.0 miles
+ Delivery Route:  200.6 miles
+
+### 7. Testing
+| Test | What it checks
+| --- | --- |
+| Multi-stop route beats direct road |Roads A-B 10, B-C 10, C-D 10, A-D 50: the route from A to D must be A, B, C, D with 30 miles (all three designs)
+| Same start and end | A route from A to A is just A with 0 miles (all three designs)
+| Unreachable city | A route to a city with no connecting roads returns no route (all three designs)
+| Unknown city | A city that is not in the graph returns no route (all three designs)
+| Roads work both directions | The route from D to A is D, C, B, A with 30 miles (all three designs)
+| High priority first | With three trips of different priority, the High trip is assigned first and every trip is assigned exactly once
+| Trip with no route | A trip with no route is skipped and the other trips are still assigned
+| Every planned trip has a route | All 12 planned trips find a route on the real data
+| All designs agree | Dijkstra, Floyd-Warshall, and Bellman-Ford return the same distance for every planned trip  
+The tests are in test_planner.py. Run them with py -m unittest test_planner -v; every line should end with ok.
+Result: all 9 tests pass. The run ends with the lines Ran 9 tests and OK.
