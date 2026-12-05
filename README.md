@@ -175,3 +175,356 @@ def load_data(project_folder):
             })
     return city_names, qualifying_cities, roads, trips
     
+graph.py
+def build_graph(roads):
+    #starts with empty graph
+    graph = {}
+    #organize roads by start city
+    for road in roads:
+        start = road["start"]
+        end = road["end"]
+        distance = road["distance"]
+
+        #creates a list for each start city if needed
+        if start not in graph:
+            graph[start] = []
+        if end not in graph:
+            graph[end] = []
+        
+        graph[start].append((end, distance))
+        graph[end].append((start, distance))  # Assuming roads are bidirectional
+    
+    return graph
+routing_dijkstra.py
+import heapq
+
+
+def shortest_path(graph, start, destination):
+    """Dijkstra's algorithm. Returns (path, distance), or (None, inf) if unreachable."""
+    if start == destination:
+        return [start], 0
+
+    # best known distance from start to each city
+    distances = {start: 0}
+    # remembers which city we came from, so we can rebuild the route later
+    previous = {}
+    priority_queue = [(0, start)]  # (distance so far, current city)
+
+    while priority_queue:
+        current_distance, current_city = heapq.heappop(priority_queue)
+
+        # skip outdated entry
+        if current_distance > distances.get(current_city, float("inf")):
+            continue
+        # stop when we reach the destination
+        if current_city == destination:
+            break
+
+        for neighbor, road_distance in graph.get(current_city, []):
+            new_distance = current_distance + road_distance
+
+            # update if we found a shorter path
+            if new_distance < distances.get(neighbor, float("inf")):
+                distances[neighbor] = new_distance
+                previous[neighbor] = current_city
+                heapq.heappush(priority_queue, (new_distance, neighbor))
+
+    # ---- everything below runs AFTER the while loop has finished ----
+
+    # if we never reached the destination, there is no route
+    if destination not in distances:
+        return None, float("inf")
+
+    # rebuild the route by working backwards
+    path = []
+    current_city = destination
+    while current_city != start:
+        path.append(current_city)
+        current_city = previous[current_city]
+    path.append(start)
+    path.reverse()
+
+    return path, distances[destination]
+routing_floyd.py
+INFINITY = float("inf")
+
+# The tables are expensive to build, so we build them once and remember them,
+# along with the graph they were built for.
+_saved = {"graph": None, "tables": None}
+
+
+def build_tables(graph):
+    """Floyd-Warshall: find the best distance between EVERY pair of cities, once."""
+    cities = sorted(graph)
+    index = {city: number for number, city in enumerate(cities)}
+    size = len(cities)
+
+    # distance[i][j] = best known miles from city i to city j
+    # next_stop[i][j] = the first city to drive to when going from i to j
+    distance = [[INFINITY] * size for _ in range(size)]
+    next_stop = [[None] * size for _ in range(size)]
+
+    for i in range(size):
+        distance[i][i] = 0
+        next_stop[i][i] = i
+
+    # start with the direct roads
+    for city, roads in graph.items():
+        i = index[city]
+        for neighbor, miles in roads:
+            j = index[neighbor]
+            if miles < distance[i][j]:
+                distance[i][j] = miles
+                next_stop[i][j] = j
+
+    # try every city k as a "stop in the middle" for every pair (i, j)
+    for k in range(size):
+        row_k = distance[k]
+        for i in range(size):
+            i_to_k = distance[i][k]
+            if i_to_k == INFINITY:
+                continue
+            row_i = distance[i]
+            for j in range(size):
+                through_k = i_to_k + row_k[j]
+                if through_k < row_i[j]:
+                    row_i[j] = through_k
+                    next_stop[i][j] = next_stop[i][k]
+
+    return cities, index, distance, next_stop
+
+
+def shortest_path(graph, start, destination):
+    """Same job as the Dijkstra version, but answers by looking up the tables."""
+    if _saved["graph"] is not graph:
+        _saved["tables"] = build_tables(graph)
+        _saved["graph"] = graph
+    cities, index, distance, next_stop = _saved["tables"]
+
+    if start not in index or destination not in index:
+        return None, INFINITY
+    i, j = index[start], index[destination]
+    if distance[i][j] == INFINITY:
+        return None, INFINITY
+
+    # follow the "next stop" signs from start to destination
+    path = [start]
+    while i != j:
+        i = next_stop[i][j]
+        path.append(cities[i])
+    return path, distance[index[start]][j]
+routing_bellman.py
+INFINITY = float("inf")
+
+
+def shortest_path(graph, start, destination):
+    """Bellman-Ford: keep fixing every road's distance until nothing improves."""
+    if start == destination:
+        return [start], 0
+    if start not in graph or destination not in graph:
+        return None, INFINITY
+
+    # best known distance to every city (nobody is known yet, except the start)
+    distances = {city: INFINITY for city in graph}
+    distances[start] = 0
+    previous = {}
+
+    # A best route has at most (cities - 1) roads, so (cities - 1) rounds is always enough.
+    for _ in range(len(graph) - 1):
+        improved = False
+
+        # one round: look at EVERY road and see if it gives a better distance
+        for city, roads in graph.items():
+            distance_to_city = distances[city]
+            if distance_to_city == INFINITY:
+                continue
+            for neighbor, miles in roads:
+                if distance_to_city + miles < distances[neighbor]:
+                    distances[neighbor] = distance_to_city + miles
+                    previous[neighbor] = city
+                    improved = True
+
+        # a full round with no improvement means every distance is final
+        if not improved:
+            break
+
+    if distances[destination] == INFINITY:
+        return None, INFINITY
+
+    # rebuild the route by working backwards
+    path = []
+    current_city = destination
+    while current_city != start:
+        path.append(current_city)
+        current_city = previous[current_city]
+    path.append(start)
+    path.reverse()
+    return path, distances[destination]
+trips.py
+from routing_dijkstra import shortest_path
+
+def plan_trips(trips, graph, city_names):
+    #store results
+    results = []
+
+    for trip in trips:
+        trip_id = trip["trip_id"]
+        origin = trip["origin"]
+        destination = trip["destination"]
+        priority = trip["priority"]
+
+        #find the shortest path for each trip
+        path, distance = shortest_path(graph, origin, destination)
+        
+
+        if path is None:
+            route_text = "No route found."
+            distance_text = "N/A"
+        else:
+            route_names = [city_names[city_id] for city_id in path]
+            route_text = " -> ".join(route_names)
+            distance_text = f"{distance} miles"
+
+        #save delivery result
+        results.append({
+            "trip_id": trip_id,
+            "priority": priority,
+            "route": route_text,
+            "distance": distance_text
+        })
+    return results
+vehicles.py
+from routing_dijkstra import shortest_path
+
+def assign_vehicles(trips, graph, vehicles_count=3):
+    #3 empty vehicles
+    vehicles = []
+    for number in range(1, vehicles_count + 1):
+        vehicles.append({
+            "vehicle_id": f"V{number:03}",
+            "trips": [],
+            "total_miles": 0.0,
+            "current_city": None
+        })
+    #condier higher priority trips first
+    priority_order = {
+        "High": 1,
+        "Medium": 2,
+        "Low": 3
+    }
+    order_trips = sorted(
+        trips,
+        key=lambda item: priority_order.get(item["priority"], 4)
+    )
+    #process delivery, highest priority first
+    for trip in order_trips:
+        origin = trip["origin"]
+        destination = trip["destination"]
+        
+        path, distance = shortest_path(graph, origin, destination)
+
+        #skip deliveries with no route
+        if path is None:
+            print(f"{trip['trip_id']} - No route found from {origin} to {destination}. Skipping delivery.")
+            continue
+
+        best_vehicle = None
+        best_deadhead = 0.0
+        lowest_proj_tot = float('inf')
+        for vehicle in vehicles:
+            current_city = vehicle["current_city"]
+
+            if current_city is None:
+                deadhead_miles = 0.0
+            else:
+                reposition_path, deadhead_miles = shortest_path(graph, current_city, origin)
+                
+                if reposition_path is None:
+                    continue
+                    
+            proj_tot = vehicle["total_miles"] + deadhead_miles + distance
+
+            if proj_tot < lowest_proj_tot:
+                lowest_proj_tot = proj_tot
+                best_vehicle = vehicle
+                best_deadhead = deadhead_miles
+
+        if best_vehicle is None:
+            print(f"{trip['trip_id']} - No available vehicle can reach {origin}. Skipping delivery.")
+            continue
+
+        best_vehicle["trips"].append({
+            "trip_id": trip["trip_id"],
+            "priority": trip["priority"],
+            "origin": origin,
+            "destination": destination,
+            "delivery_miles": distance,
+            "deadhead_miles": best_deadhead
+        })
+        best_vehicle["total_miles"] += best_deadhead + distance
+        best_vehicle["current_city"] = destination
+    return vehicles
+main.py
+from data_loader import load_data
+from pathlib import Path
+from graph import build_graph
+from routing_dijkstra import shortest_path
+from trips import plan_trips
+from vehicles import assign_vehicles
+
+def main():
+    project_folder = Path(__file__).parent
+
+    #load project data
+    city_names, qualifying_cities, roads, trips = load_data(project_folder)
+
+    #build the road network
+    graph = build_graph(roads)
+
+    #plan all delivery trips
+    trip_results = plan_trips(trips, graph, city_names)
+
+    print("\nTexas Route Planner")
+    print("Qualifying Cities:",len(qualifying_cities))
+    print("Road Connections:",len(roads))
+    print("Graph starting cities:",len(graph))
+    
+    print("\nRoad Connections (first 5 shown):")
+    for road in roads[:5]:
+        start_name = city_names[road["start"]]
+        end_name = city_names[road["end"]]
+        print(f"  {start_name} -> {end_name}"
+                f" ({road['distance']} miles)")
+
+    print("\nDelivery Trip Results:")
+    for trip in trip_results:
+        print(f"\nTrip: {trip['trip_id']}")
+        print(f"Priority: {trip['priority']}")
+        print(f"Route: {trip['route']}")
+        print(f"Distance: {trip['distance']}")
+
+    #assigns 3 vehicles to trips
+    vehicles = assign_vehicles(trips, graph)
+    print("\nVehicle Assignments:")
+
+    for vehicle in vehicles:
+        print(f"\nVehicles: {vehicle['vehicle_id']}")
+        print(f"Assigned Trips; {len(vehicle['trips'])}")
+        print(f"Total Miles: {vehicle['total_miles']:.1f}")
+
+        for trip in vehicle["trips"]:
+            print(
+                f" {trip['trip_id']}: "
+                f" {trip['delivery_miles']:.1f} miles "
+                f" (Priority: {trip['priority']})"
+            )
+            print(
+                f" Travel to Origin: "
+                f" {trip['deadhead_miles']:.1f} miles"
+            )
+            print(
+                f" Delivery Route: "
+                f" {trip['delivery_miles']:.1f} miles"
+            )
+if __name__ == "__main__":
+    main()
