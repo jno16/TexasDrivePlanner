@@ -55,7 +55,7 @@ We chose Dijkstras method as our main method as we found it to be the most pract
  - Bellman-Ford distances: a dictionary holding the best known distance to every city, improved round by round.
 
 ### 5. User Instructions
-Requirements: Python 3 (tested on 3.12). The openpyxl package is needed only to build the Excel dataset (py -m pip install openpyxl).
+Requirements: Python 3 (tested on 3.12). The openpyxl package is needed only to build the Excel dataset (py -m pip install openpyxl).  
 Run the planner: open a terminal in the project folder and run py main.py.
 Read the output:
 - Delivery Trip Results lists each trip with its priority, route, and distance.
