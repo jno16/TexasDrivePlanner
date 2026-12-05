@@ -127,6 +127,7 @@ When another design would win: if the planner had to answer many thousands of ro
 ### 10. Appenxdix Program Code
 #### 10.1 Planner files ( run by main.py ) 
 data_loader.py
+~~~
 import csv
 
 def load_data(project_folder):
@@ -174,8 +175,9 @@ def load_data(project_folder):
                 "priority": trip["priority"]
             })
     return city_names, qualifying_cities, roads, trips
-    
+~~~
 graph.py
+~~~
 def build_graph(roads):
     #starts with empty graph
     graph = {}
@@ -195,7 +197,9 @@ def build_graph(roads):
         graph[end].append((start, distance))  # Assuming roads are bidirectional
     
     return graph
+~~~
 routing_dijkstra.py
+~~~
 import heapq
 
 
@@ -245,7 +249,9 @@ def shortest_path(graph, start, destination):
     path.reverse()
 
     return path, distances[destination]
+~~~
 routing_floyd.py
+~~~
 INFINITY = float("inf")
 
 # The tables are expensive to build, so we build them once and remember them,
@@ -313,7 +319,9 @@ def shortest_path(graph, start, destination):
         i = next_stop[i][j]
         path.append(cities[i])
     return path, distance[index[start]][j]
+~~~
 routing_bellman.py
+~~~
 INFINITY = float("inf")
 
 
@@ -360,7 +368,9 @@ def shortest_path(graph, start, destination):
     path.append(start)
     path.reverse()
     return path, distances[destination]
+~~~
 trips.py
+~~~
 from routing_dijkstra import shortest_path
 
 def plan_trips(trips, graph, city_names):
@@ -393,7 +403,9 @@ def plan_trips(trips, graph, city_names):
             "distance": distance_text
         })
     return results
+~~~
 vehicles.py
+~~~
 from routing_dijkstra import shortest_path
 
 def assign_vehicles(trips, graph, vehicles_count=3):
@@ -464,7 +476,9 @@ def assign_vehicles(trips, graph, vehicles_count=3):
         best_vehicle["total_miles"] += best_deadhead + distance
         best_vehicle["current_city"] = destination
     return vehicles
+~~~
 main.py
+~~~
 from data_loader import load_data
 from pathlib import Path
 from graph import build_graph
@@ -528,3 +542,4 @@ def main():
             )
 if __name__ == "__main__":
     main()
+~~~
