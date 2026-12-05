@@ -1,4 +1,4 @@
-from routing import shortest_path
+from routing_dijkstra import shortest_path
 
 def plan_trips(trips, graph, city_names):
     #store results

@@ -1,7 +1,7 @@
 from data_loader import load_data
 from pathlib import Path
 from graph import build_graph
-from routing import shortest_path
+from routing_dijkstra import shortest_path
 from trips import plan_trips
 from vehicles import assign_vehicles
 

@@ -1,4 +1,4 @@
-from routing import shortest_path
+from routing_dijkstra import shortest_path
 
 def assign_vehicles(trips, graph, vehicles_count=3):
     #3 empty vehicles

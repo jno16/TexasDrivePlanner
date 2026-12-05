@@ -1,5 +1,5 @@
 from graph import build_graph
-from routing import shortest_path
+from routing_dijkstra import shortest_path
 
 roads = [
     {"start": "A", "end": "B", "distance": 10},
