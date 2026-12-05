@@ -21,6 +21,7 @@ We chose Dijkstras method as our main method as we found it to be the most pract
 | trips.py | Finds the route and distance for each planned trip
 | vehicles.py | Assigns trips to the 3 vehicles by priority
 | main.py | Runs the full process and prints the results
+| test_planner.py | Automated tests for the three routing designs, the vehicle assignment, and the real data
 
 
 ### 3. System Process Flow
@@ -542,4 +543,609 @@ def main():
             )
 if __name__ == "__main__":
     main()
+~~~
+#### 10.2 Data preparation files (run once)
+convert_cities.py
+~~~
+import csv 
+from pathlib import Path 
+
+def convert_cities():
+    project_folder = Path(__file__).parent
+
+    input_file = project_folder / "data" / "sub-est2025_48.csv"
+
+    output_file = project_folder / "data" / "cities.csv"
+
+    with open(input_file, "r", newline="", encoding="latin1") as file:
+        reader = csv.DictReader(file)
+
+        cities = []
+
+        for row in reader:
+            if row["SUMLEV"] != "162":
+                continue
+            population = int(row["POPESTIMATE2025"])
+
+            city_name = row["NAME"]
+
+            for ending in [" city", " town", " village", " borough"]:
+                if city_name.endswith(ending):
+                    city_name = city_name[:-len(ending)]
+                    break
+            #create city record
+            cities.append({
+                "city_id": "",
+                "city_name": city_name,
+                "population": population,
+                "census_place_id": row["PLACE"]
+            })
+    #sorts cities alphebat
+    cities.sort(key=lambda city: city["city_name"])
+
+    #gives every city unique id number
+    for number, city in enumerate(cities, start=1):
+        city["city_id"] = f"C{number:04d}"
+    
+    #write cleaned info into cities.csv
+    with open(output_file, "w", newline="", encoding = "utf-8") as file:
+        fieldnames = [
+            "city_id",
+            "city_name",
+            "population",
+            "census_place_id"
+        ]
+        writer = csv.DictWriter(file, fieldnames = fieldnames)
+
+        writer.writeheader()
+        writer.writerows(cities)
+    
+    print(f"Successfully converted {len(cities)} Texas places")
+    print(f"Saved the new file to: {output_file}")
+
+if __name__ == "__main__":
+    convert_cities()
+~~~
+build_coords.py
+~~~
+import csv
+from pathlib import Path
+
+project_folder = Path(__file__).parent
+gaz_file = next((project_folder / "data" / "raw").glob("*Gaz_place_national.txt"))
+cities_file = project_folder / "data" / "cities.csv"
+output_file = project_folder / "data" / "city_coords.csv"
+
+coords = {}
+with open(gaz_file, newline="", encoding="latin1") as file:
+    for row in csv.DictReader(file, delimiter="|"):
+        if row["USPS"].strip() != "TX":
+            continue
+        coords[row["GEOID"].strip()] = (float(row["INTPTLAT"]), float(row["INTPTLONG"]))
+
+rows = []
+with open(cities_file, newline="", encoding="utf-8") as file:
+    for city in csv.DictReader(file):
+        population = int(city["population"])
+        if population < 5000:
+            continue
+        geoid = "48" + city["census_place_id"]
+        if geoid not in coords:
+            print("No coordinates found for", city["city_name"])
+            continue
+        lat, lon = coords[geoid]
+        rows.append({"city_id": city["city_id"], "city_name": city["city_name"],
+                     "population": population, "latitude": lat, "longitude": lon})
+
+with open(output_file, "w", newline="", encoding="utf-8") as file:
+    writer = csv.DictWriter(file, fieldnames=["city_id", "city_name", "population", "latitude", "longitude"])
+    writer.writeheader()
+    writer.writerows(rows)
+print(f"Saved {len(rows)} cities with coordinates to {output_file}")
+~~~ 
+build_roads.py
+~~~ 
+import csv
+from collections import deque
+from math import radians, sin, cos, asin, sqrt, atan2, degrees
+from pathlib import Path
+
+NEIGHBORS = 4
+HUB_POPULATION = 50000
+HUB_NEIGHBORS = 5
+ROAD_FACTOR = 1.1
+EARTH_RADIUS_MILES = 3958.8
+
+project_folder = Path(__file__).parent
+coords_file = project_folder / "data" / "city_coords.csv"
+roads_file = project_folder / "data" / "roads.csv"
+links_file = project_folder / "data" / "highway_links.csv"
+
+
+def haversine(lat1, lon1, lat2, lon2):
+    lat1, lon1, lat2, lon2 = map(radians, [lat1, lon1, lat2, lon2])
+    h = sin((lat2 - lat1) / 2) ** 2 + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
+    return 2 * EARTH_RADIUS_MILES * asin(sqrt(h))
+
+
+def load_cities():
+    cities = []
+    with open(coords_file, newline="", encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            cities.append({"city_id": row["city_id"], "name": row["city_name"],
+                           "population": int(row["population"]),
+                           "lat": float(row["latitude"]), "lon": float(row["longitude"])})
+    return cities
+
+
+def link_closest(group, how_many, edges):
+    for city in group:
+        others = []
+        for other in group:
+            if other["city_id"] == city["city_id"]:
+                continue
+            miles = haversine(city["lat"], city["lon"], other["lat"], other["lon"])
+            others.append((miles, other["city_id"]))
+        others.sort()
+        for miles, other_id in others[:how_many]:
+            pair = tuple(sorted((city["city_id"], other_id)))
+            edges[pair] = round(miles * ROAD_FACTOR, 1)
+
+
+def link_by_direction(cities, edges):
+    for city in cities:
+        closest = {}
+        for other in cities:
+            if other["city_id"] == city["city_id"]:
+                continue
+            north_south = other["lat"] - city["lat"]
+            east_west = (other["lon"] - city["lon"]) * cos(radians(city["lat"]))
+            bearing = degrees(atan2(east_west, north_south)) % 360
+            direction = int((bearing + 22.5) % 360 // 45)
+            miles = haversine(city["lat"], city["lon"], other["lat"], other["lon"])
+            if direction not in closest or miles < closest[direction][0]:
+                closest[direction] = (miles, other["city_id"])
+        for miles, other_id in closest.values():
+            pair = tuple(sorted((city["city_id"], other_id)))
+            edges[pair] = round(miles * ROAD_FACTOR, 1)
+
+
+def load_highway_links(cities):
+    ids_by_name = {city["name"]: city["city_id"] for city in cities}
+    links = {}
+    with open(links_file, newline="", encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            a = ids_by_name[row["city_a"]]
+            b = ids_by_name[row["city_b"]]
+            links[tuple(sorted((a, b)))] = float(row["miles"])
+    return links
+
+
+def build_edges(cities):
+    edges = {}
+    link_closest(cities, NEIGHBORS, edges)
+    link_by_direction(cities, edges)
+    hubs = [city for city in cities if city["population"] >= HUB_POPULATION]
+    link_closest(hubs, HUB_NEIGHBORS, edges)
+    edges.update(load_highway_links(cities))
+    return edges
+
+
+def count_islands(cities, edges):
+    neighbors = {c["city_id"]: [] for c in cities}
+    for a, b in edges:
+        neighbors[a].append(b)
+        neighbors[b].append(a)
+    seen = set()
+    islands = 0
+    for start in neighbors:
+        if start in seen:
+            continue
+        islands += 1
+        queue = deque([start])
+        seen.add(start)
+        while queue:
+            current = queue.popleft()
+            for nxt in neighbors[current]:
+                if nxt not in seen:
+                    seen.add(nxt)
+                    queue.append(nxt)
+    return islands
+
+
+def main():
+    cities = load_cities()
+    edges = build_edges(cities)
+    print(f"Cities: {len(cities)}  Roads: {len(edges)}  Separate islands: {count_islands(cities, edges)}")
+    with open(roads_file, "w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["start_city_id", "end_city_id", "distance_miles"])
+        for (a, b), miles in sorted(edges.items()):
+            writer.writerow([a, b, miles])
+    print(f"Saved roads to {roads_file}")
+
+
+if __name__ == "__main__":
+    main()
+~~~ 
+export_dataset.py
+~~~ 
+import csv
+from pathlib import Path
+from statistics import median
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+
+import build_roads
+from build_roads import NEIGHBORS, HUB_POPULATION, HUB_NEIGHBORS, ROAD_FACTOR
+from data_loader import load_data
+from graph import build_graph
+from routing_dijkstra import shortest_path
+
+project_folder = Path(__file__).parent
+data_folder = project_folder / "data"
+output_file = project_folder / "TexasDrivePlanner_Dataset.xlsx"
+
+VEHICLE_COUNT = 3
+
+HEADER_FONT = Font(name="Arial", bold=True, color="FFFFFF")
+HEADER_FILL = PatternFill("solid", fgColor="1F4E78")
+BODY_FONT = Font(name="Arial")
+BOLD_FONT = Font(name="Arial", bold=True)
+INPUT_FILL = PatternFill("solid", fgColor="FFFF99")   # yellow = a cell you type in
+
+
+def read_csv(filename):
+    with open(data_folder / filename, newline="", encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
+def write_table(sheet, headers, rows, widths):
+    """Fill a sheet with a header row and data rows, then make it look tidy."""
+    sheet.append(headers)
+    for row in rows:
+        sheet.append(row)
+
+    for cell in sheet[1]:
+        cell.font = HEADER_FONT
+        cell.fill = HEADER_FILL
+    for row in sheet.iter_rows(min_row=2):
+        for cell in row:
+            cell.font = BODY_FONT
+    for letter, width in zip("ABCDEFG", widths):
+        sheet.column_dimensions[letter].width = width
+    sheet.freeze_panes = "A2"
+
+
+def add_description(workbook, cities, roads, trips, total_places):
+    sheet = workbook.active
+    sheet.title = "Description"
+
+    miles = [road["distance"] for road in roads]
+    populations = [int(city["population"]) for city in cities]
+    edges = {(road["start"], road["end"]): road["distance"] for road in roads}
+    islands = build_roads.count_islands(build_roads.load_cities(), edges)
+
+    method = [
+        "Roads are ESTIMATED from city coordinates. They are not real highway data.",
+        f"Distance of a road = straight-line (haversine) miles x {ROAD_FACTOR} (road-winding factor).",
+        f"Every city is linked to its {NEIGHBORS} closest cities.",
+    ]
+    if hasattr(build_roads, "link_by_direction"):
+        method.append("Every city is also linked to its closest city in each of 8 compass directions.")
+    method.append(
+        f"Hub cities (population {HUB_POPULATION:,}+) are linked to their {HUB_NEIGHBORS} "
+        "closest hubs, to approximate major highways."
+    )
+    links_file = data_folder / "highway_links.csv"
+    if links_file.exists():
+        method.append(f"{len(read_csv('highway_links.csv'))} long-distance roads were entered by hand "
+                      "from Google Maps (data/highway_links.csv) and override the estimates.")
+
+    rows = [
+        ("Project", "Texas Drive Planner: dataset for the driving route planner proof of concept (COCS-2441)."),
+        ("Purpose", f"Data used to find least-distance routes between Texas cities and to assign "
+                    f"{len(trips)} planned delivery trips to {VEHICLE_COUNT} vehicles."),
+        ("Sheets", f"Cities ({len(cities)} rows), Roads ({len(roads)}), Trips ({len(trips)}), "
+                   f"Vehicles ({VEHICLE_COUNT}), Validation (accuracy check), Column Dictionary."),
+        ("Source: populations", "U.S. Census Bureau population estimates, file sub-est2025_48.csv "
+                                "(Texas incorporated places, summary level 162), column POPESTIMATE2025."),
+        ("Source: locations", "U.S. Census Bureau 2026 Gazetteer Files, Places (2026_Gaz_place_national.txt), "
+                              "latitude and longitude of each place's internal point, matched by Census place code."),
+        ("Selection rule", f"Incorporated places with a 2025 estimated population of 5,000 or more: "
+                           f"{len(cities)} of {total_places} Texas places. Smaller places are left out, "
+                           "which the client objective allows."),
+        ("Population range", f"{min(populations):,} to {max(populations):,}"),
+        ("How roads were built", "\n".join(method)),
+        ("Road lengths", f"{len(roads)} roads. Shortest {min(miles):.1f} mi, median {median(miles):.1f} mi, "
+                         f"longest {max(miles):.1f} mi."),
+        ("Quality checks", f"All {len(cities)} cities have coordinates. Separate road networks: {islands} "
+                           "(1 means every city can reach every other city)."),
+        ("Known limitations", "Distances are estimates, so routes can differ from GPS (see the Validation sheet). "
+                              "Towns under 5,000 people are excluded, which can make some routes longer. "
+                              "Roads in sparse West Texas are the least accurate."),
+        ("Vehicles", f"{VEHICLE_COUNT} vehicles. A vehicle has no fixed start; it starts at the origin of its first trip."),
+    ]
+    for heading, text in rows:
+        sheet.append([heading, text])
+    for row in sheet.iter_rows():
+        row[0].font = BOLD_FONT
+        row[1].font = BODY_FONT
+        row[0].alignment = Alignment(vertical="top")
+        row[1].alignment = Alignment(wrap_text=True, vertical="top")
+    sheet.column_dimensions["A"].width = 24
+    sheet.column_dimensions["B"].width = 110
+
+
+def add_validation(workbook, qualifying, roads):
+    """Compare our route miles against Google Maps for the pairs in data/validation.csv."""
+    if not (data_folder / "validation.csv").exists():
+        return
+    ids = {city["name"]: city["city_id"] for city in qualifying}
+    graph = build_graph(roads)
+
+    sheet = workbook.create_sheet("Validation")
+    headers = ["From", "To", "Our miles", "Google Maps miles", "Difference", "% error", "Absolute % error"]
+    rows = []
+    for number, row in enumerate(read_csv("validation.csv"), start=2):
+        path, miles = shortest_path(graph, ids[row["city_a"]], ids[row["city_b"]])
+        google = float(row["google_miles"]) if row["google_miles"].strip() else None
+        rows.append([
+            row["city_a"], row["city_b"], round(miles, 1), google,
+            f'=IF(D{number}="","",C{number}-D{number})',
+            f'=IF(D{number}="","",E{number}/D{number})',
+            f'=IF(D{number}="","",ABS(F{number}))',
+        ])
+    write_table(sheet, headers, rows, [18, 18, 12, 18, 12, 12, 18])
+
+    last = len(rows) + 1
+    for number in range(2, last + 1):
+        sheet[f"D{number}"].fill = INPUT_FILL
+        sheet[f"F{number}"].number_format = "0.0%"
+        sheet[f"G{number}"].number_format = "0.0%"
+    sheet[f"A{last + 2}"] = "Average absolute % error"
+    sheet[f"A{last + 2}"].font = BOLD_FONT
+    sheet[f"G{last + 2}"] = f'=IFERROR(AVERAGE(G2:G{last}),"n/a")'
+    sheet[f"G{last + 2}"].number_format = "0.0%"
+    sheet[f"A{last + 4}"] = "Yellow cells = Google Maps driving miles, typed into data/validation.csv"
+    sheet[f"A{last + 4}"].font = BODY_FONT
+
+
+def add_column_dictionary(workbook):
+    sheet = workbook.create_sheet("Column Dictionary")
+    rows = [
+        ("Cities", "city_id", "Unique ID we assigned (C0001, C0002, ...), alphabetical order of the full Census list"),
+        ("Cities", "city_name", "Place name with 'city', 'town', or 'village' removed"),
+        ("Cities", "population", "2025 estimated population (Census)"),
+        ("Cities", "latitude / longitude", "Decimal degrees of the place's internal point (Census Gazetteer)"),
+        ("Roads", "road_id", "Unique ID for each road (R0001, ...)"),
+        ("Roads", "start / end city", "The two cities a road connects. Roads work in both directions."),
+        ("Roads", "distance_miles", "Estimated road miles between the two cities"),
+        ("Trips", "trip_id", "Unique ID for each planned delivery trip (T001, ...)"),
+        ("Trips", "origin / destination", "City where the package is picked up / delivered"),
+        ("Trips", "priority", "High, Medium, or Low. Decides who gets a vehicle first."),
+        ("Vehicles", "vehicle_id", "Unique ID for each fleet vehicle (V001, ...)"),
+        ("Validation", "Google Maps miles", "Driving miles typed in by hand from Google Maps for accuracy testing"),
+    ]
+    write_table(sheet, ["Sheet", "Column", "Meaning"], rows, [14, 22, 90])
+
+
+def main():
+    city_names, qualifying, roads, trips = load_data(project_folder)
+    coords = read_csv("city_coords.csv")
+    total_places = len(read_csv("cities.csv"))
+
+    workbook = Workbook()
+    add_description(workbook, coords, roads, trips, total_places)
+
+    write_table(
+        workbook.create_sheet("Cities"),
+        ["city_id", "city_name", "population", "latitude", "longitude"],
+        [[c["city_id"], c["city_name"], int(c["population"]), float(c["latitude"]), float(c["longitude"])]
+         for c in coords],
+        [10, 26, 12, 12, 12],
+    )
+    write_table(
+        workbook.create_sheet("Roads"),
+        ["road_id", "start_city_id", "start_city", "end_city_id", "end_city", "distance_miles"],
+        [[f"R{number:04d}", r["start"], city_names[r["start"]], r["end"], city_names[r["end"]], r["distance"]]
+         for number, r in enumerate(roads, start=1)],
+        [10, 14, 22, 14, 22, 16],
+    )
+    write_table(
+        workbook.create_sheet("Trips"),
+        ["trip_id", "origin_city_id", "origin_city", "destination_city_id", "destination_city", "priority"],
+        [[t["trip_id"], t["origin"], city_names[t["origin"]], t["destination"], city_names[t["destination"]],
+          t["priority"]] for t in trips],
+        [10, 16, 22, 20, 22, 10],
+    )
+    write_table(
+        workbook.create_sheet("Vehicles"),
+        ["vehicle_id", "starting_location"],
+        [[f"V{number:03}", "Origin of its first trip"] for number in range(1, VEHICLE_COUNT + 1)],
+        [12, 30],
+    )
+    add_validation(workbook, qualifying, roads)
+    add_column_dictionary(workbook)
+
+    workbook.save(output_file)
+    print(f"Saved dataset to {output_file}")
+
+
+if __name__ == "__main__":
+    main()
+~~~
+#### 10.3 Comparison and test files
+compare_approaches.py
+~~~ 
+import random
+import time
+from pathlib import Path
+
+from data_loader import load_data
+from graph import build_graph
+import routing_dijkstra
+import routing_floyd
+import routing_bellman
+
+RANDOM_PAIRS = 200
+
+project_folder = Path(__file__).parent
+city_names, qualifying, roads, trips = load_data(project_folder)
+graph = build_graph(roads)
+
+approaches = {
+    "Dijkstra": routing_dijkstra,
+    "Floyd-Warshall": routing_floyd,
+    "Bellman-Ford": routing_bellman,
+}
+
+# the 12 planned trips, plus random city pairs for a fairer test
+pairs = [(t["origin"], t["destination"]) for t in trips]
+chooser = random.Random(42)            # fixed seed: same pairs every run
+city_ids = [city["city_id"] for city in qualifying]
+while len(pairs) < len(trips) + RANDOM_PAIRS:
+    a, b = chooser.sample(city_ids, 2)
+    pairs.append((a, b))
+
+answers = {}
+print(f"{len(pairs)} routes per approach ({len(trips)} trips + {RANDOM_PAIRS} random pairs)\n")
+print(f"{'Approach':16}{'setup (s)':>12}{'per route (ms)':>17}{'total (s)':>12}")
+
+for name, approach in approaches.items():
+    # setup = the first call. For Floyd-Warshall this builds its tables.
+    start_time = time.perf_counter()
+    approach.shortest_path(graph, pairs[0][0], pairs[0][1])
+    setup = time.perf_counter() - start_time
+
+    start_time = time.perf_counter()
+    answers[name] = [approach.shortest_path(graph, a, b) for a, b in pairs]
+    total = time.perf_counter() - start_time
+
+    print(f"{name:16}{setup:12.4f}{total / len(pairs) * 1000:17.4f}{total:12.4f}")
+
+# do all three approaches agree on every pair?
+mismatches = 0
+for number in range(len(pairs)):
+    distances = [answers[name][number][1] for name in approaches]
+    if max(distances) - min(distances) > 0.001:
+        mismatches += 1
+print(f"\nPairs where the approaches disagree: {mismatches} of {len(pairs)}")
+~~~
+test_planner.py
+~~~
+import contextlib
+import io
+import unittest
+from pathlib import Path
+
+from data_loader import load_data
+from graph import build_graph
+from vehicles import assign_vehicles
+import routing_dijkstra
+import routing_floyd
+import routing_bellman
+
+DESIGNS = {
+    "Dijkstra": routing_dijkstra,
+    "Floyd-Warshall": routing_floyd,
+    "Bellman-Ford": routing_bellman,
+}
+
+
+def road(start, end, miles):
+    return {"start": start, "end": end, "distance": miles}
+
+
+def chain_map():
+    """A-B-C-D with a long direct road A-D, plus a separate island X-Y."""
+    return build_graph([
+        road("A", "B", 10), road("B", "C", 10), road("C", "D", 10),
+        road("A", "D", 50), road("X", "Y", 5),
+    ])
+
+
+class RoutingDesignTests(unittest.TestCase):
+    """Every routing design must pass every one of these tests."""
+
+    def test_multi_stop_route_beats_direct_road(self):
+        for name, design in DESIGNS.items():
+            with self.subTest(design=name):
+                path, miles = design.shortest_path(chain_map(), "A", "D")
+                self.assertEqual(path, ["A", "B", "C", "D"])
+                self.assertEqual(miles, 30)
+
+    def test_same_start_and_end(self):
+        for name, design in DESIGNS.items():
+            with self.subTest(design=name):
+                self.assertEqual(design.shortest_path(chain_map(), "A", "A"), (["A"], 0))
+
+    def test_unreachable_city(self):
+        for name, design in DESIGNS.items():
+            with self.subTest(design=name):
+                path, miles = design.shortest_path(chain_map(), "A", "Y")
+                self.assertIsNone(path)
+                self.assertEqual(miles, float("inf"))
+
+    def test_unknown_city(self):
+        for name, design in DESIGNS.items():
+            with self.subTest(design=name):
+                path, miles = design.shortest_path(chain_map(), "A", "ZZZ")
+                self.assertIsNone(path)
+
+    def test_roads_work_both_directions(self):
+        for name, design in DESIGNS.items():
+            with self.subTest(design=name):
+                path, miles = design.shortest_path(chain_map(), "D", "A")
+                self.assertEqual(path, ["D", "C", "B", "A"])
+                self.assertEqual(miles, 30)
+
+
+class VehicleTests(unittest.TestCase):
+    def test_high_priority_trip_is_assigned_first(self):
+        graph = build_graph([road("A", "B", 10), road("B", "C", 20), road("C", "D", 30)])
+        trips = [
+            {"trip_id": "T1", "origin": "A", "destination": "B", "priority": "Low"},
+            {"trip_id": "T2", "origin": "B", "destination": "C", "priority": "High"},
+            {"trip_id": "T3", "origin": "C", "destination": "D", "priority": "Medium"},
+        ]
+        vehicles = assign_vehicles(trips, graph)
+        first_vehicle_trips = [t["trip_id"] for t in vehicles[0]["trips"]]
+        self.assertEqual(first_vehicle_trips[0], "T2")
+        assigned = [t["trip_id"] for v in vehicles for t in v["trips"]]
+        self.assertEqual(sorted(assigned), ["T1", "T2", "T3"])
+
+    def test_trip_with_no_route_is_skipped(self):
+        graph = chain_map()
+        trips = [
+            {"trip_id": "T1", "origin": "A", "destination": "D", "priority": "High"},
+            {"trip_id": "T2", "origin": "A", "destination": "Y", "priority": "High"},
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):   # hide the "skipping" message
+            vehicles = assign_vehicles(trips, graph)
+        assigned = [t["trip_id"] for v in vehicles for t in v["trips"]]
+        self.assertEqual(assigned, ["T1"])
+
+
+class RealDataTests(unittest.TestCase):
+    def setUp(self):
+        folder = Path(__file__).parent
+        self.city_names, self.cities, self.roads, self.trips = load_data(folder)
+        self.graph = build_graph(self.roads)
+
+    def test_every_planned_trip_has_a_route(self):
+        for trip in self.trips:
+            path, miles = routing_dijkstra.shortest_path(self.graph, trip["origin"], trip["destination"])
+            self.assertIsNotNone(path, trip["trip_id"])
+
+    def test_all_designs_agree_on_every_trip(self):
+        for trip in self.trips:
+            answers = [d.shortest_path(self.graph, trip["origin"], trip["destination"])[1]
+                       for d in DESIGNS.values()]
+            self.assertAlmostEqual(max(answers), min(answers), places=3, msg=trip["trip_id"])
+
+
+if __name__ == "__main__":
+    unittest.main()
 ~~~
